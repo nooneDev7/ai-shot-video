@@ -1,0 +1,12 @@
+{
+  "name": "shot-video-studio",
+  "version": "1.0.0",
+  "description": "Web + Node.js 简短视频制作工作台：分镜提示词拆解、自定义模型生图与短视频合成",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

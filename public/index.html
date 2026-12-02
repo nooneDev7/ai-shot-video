@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShotVideo Studio · 简短视频制作工作台</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">SV</div>
+      <div>
+        <h1>ShotVideo Studio</h1>
+        <p class="subtitle">分镜提示词拆解 → 资产/首帧生图 → 生成分镜视频 → 拼接最终 MP4</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="healthBadge" class="badge badge-muted">检测服务中…</span>
+      <button id="openConfigBtn" class="btn btn-secondary">⚙ 模型配置</button>
+      <button id="saveProjectBtn" class="btn btn-primary">💾 保存项目</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <!-- 左侧项目与文件夹侧边栏 -->
+    <aside class="sidebar" id="projectSidebar">
+      <div class="sidebar-header">
+        <span class="sidebar-title">项目目录</span>
+        <button id="newFolderBtn" class="btn btn-ghost btn-xs">+ 新建文件夹</button>
+      </div>
+      <div id="folderTree" class="folder-tree">
+        <div class="empty-state">加载项目中…</div>
+      </div>
+    </aside>
+
+    <!-- 右侧主工作区 -->
+    <main class="container">
+      <!-- 当前项目标题与所属文件夹条 -->
+      <section class="project-bar">
+        <div class="project-bar-left">
+          <span id="activeFolderTag" class="folder-pill">📁 视频号 1</span>
+          <input
+            id="projectTitleInput"
+            type="text"
+            class="project-title-input"
+            placeholder="输入当前项目名称…"
+          />
+        </div>
+        <div class="project-bar-right">
+          <span id="activeSaveDirBadge" class="save-dir-badge" title="点击修改当前文件夹的保存路径">📂 默认保存：outputs/</span>
+          <button id="applyFolderStyleBtn" class="btn btn-ghost btn-xs hidden" title="将当前文件夹的默认风格套用到此项目">
+            套用文件夹风格
+          </button>
+          <button id="newProjectInActiveFolderBtn" class="btn btn-secondary btn-xs">+ 新增项目</button>
+        </div>
+      </section>
+
+      <!-- Step 1: 分镜输入与拆解 -->
+      <section class="panel" id="step1Panel">
+        <div class="panel-header">
+          <div class="step-title">
+            <span class="step-num">1</span>
+            <div>
+              <h2>输入分镜提示词并拆解资产</h2>
+              <p class="hint">提取发布标题、正文、评论及各镜头的画面文案，并拆解分镜提示词和全局资产。</p>
+            </div>
+          </div>
+          <div class="header-tools">
+            <input
+              type="file"
+              id="scriptFileInput"
+              class="hidden"
+              accept=".txt,.md,.markdown,.docx,.doc,.rtf,.odt,.json,.csv,.srt,.vtt,.yaml,.yml,.html,.htm"
+            />
+            <button id="uploadScriptBtn" class="btn btn-secondary btn-sm">📄 上传脚本文件</button>
+            <button id="loadExampleBtn" class="btn btn-ghost btn-sm">填入示例分镜</button>
+          </div>
+        </div>
+
+        <div class="input-grid">
+          <div class="field-group">
+            <div class="label-row">
+              <label for="storyboardInput">分镜提示词 / 脚本（支持直接拖拽文件到输入框）</label>
+              <span id="uploadedFileBadge" class="file-badge hidden"></span>
+            </div>
+            <textarea
+              id="storyboardInput"
+              rows="8"
+              placeholder="可直接输入、粘贴，或点击右上角「上传脚本文件」/ 拖拽 .txt .md .docx .doc .rtf .srt .json 文件到此区域…
+
+例如：
+风格：赛博朋克雨夜电影感，霓虹冷暖对比，35mm胶片颗粒
+角色：身穿透明雨衣的短发少女，手持发光折叠伞
+场景：霓虹闪烁的雨夜东京小巷，积水倒映广告牌
+
+镜头1（3秒）：远景缓慢推进，雨夜小巷空镜，霓虹倒影在积水中微微波动，旁白：这座城市从不真正入睡。
+镜头2（4秒）：中景右移，短发少女撑着发光伞走过积水，抬头望向空中的全息巨幕。
+镜头3（3秒）：特写固定，雨滴顺着透明雨衣帽檐滑落，少女眼中映出金色光芒。"
+            ></textarea>
+          </div>
+          <div class="side-controls">
+            <div class="field-group">
+              <label for="styleHintInput">统一视觉风格（可选，新建项目自动继承所属文件夹风格）</label>
+              <input id="styleHintInput" type="text" placeholder="如：电影级写实、宫崎骏手绘、皮克斯3D" />
+            </div>
+
+            <div class="field-group">
+              <label for="decomposeMode">拆解引擎</label>
+              <select id="decomposeMode">
+                <option value="codex">Codex CLI 拆解（调用本机 codex exec）</option>
+                <option value="local">本地规则拆解（免 Key，即时响应）</option>
+                <option value="llm">OpenAI 兼容 API 拆解（需配置 LLM）</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="imageSizeSelect">生图尺寸 / 画幅</label>
+              <select id="imageSizeSelect">
+                <option value="1024x1536">1024×1536（9:16 竖屏短视频）</option>
+                <option value="1536x1024">1536×1024（16:9 横屏）</option>
+                <option value="1024x1024">1024×1024（1:1 方形）</option>
+                <option value="auto">auto（由模型自动决定）</option>
+              </select>
+            </div>
+
+            <label class="toggle-box" for="extractAssetsCheckbox">
+              <input type="checkbox" id="extractAssetsCheckbox" checked />
+              <div>
+                <div class="toggle-title">提取固定资产（角色 / 场景 / 道具）</div>
+                <div class="toggle-desc">关闭后仍会提取发布文案、画面文案和分镜提示词</div>
+              </div>
+            </label>
+
+            <button id="decomposeBtn" class="btn btn-primary btn-block">✨ 拆解分镜</button>
+          </div>
+        </div>
+        <div class="sub-section hidden" id="storyboardCopySection">
+          <div class="sub-header"><h3>发布与分镜文案</h3></div>
+          <div id="storyboardCopyFields" class="storyboard-copy-fields"></div>
+        </div>
+      </section>
+
+      <!-- Step 2: 资产与分镜首帧生成 -->
+      <section class="panel" id="step2Panel">
+        <div class="panel-header">
+          <div class="step-title">
+            <span class="step-num">2</span>
+            <div>
+              <h2>拆解结果与图片生成</h2>
+              <p class="hint">可随时微调提示词，点击单张生图或一键批量生成所有分镜首帧</p>
+            </div>
+          </div>
+          <div class="header-tools">
+            <button id="addAssetTopBtn" class="btn btn-ghost btn-sm">+ 新增资产</button>
+            <button id="addShotBtn" class="btn btn-ghost btn-sm">+ 新增分镜</button>
+            <button id="batchGenerateBtn" class="btn btn-primary btn-sm">🎨 一键生成全部首帧</button>
+          </div>
+        </div>
+
+        <!-- 全局资产（无资产时自动隐藏） -->
+        <div class="sub-section hidden" id="assetsSection">
+          <div class="sub-header">
+            <h3>全局资产提示词（角色 / 场景 / 道具）</h3>
+            <button id="addAssetBtn" class="btn btn-ghost btn-xs">+ 新增资产</button>
+          </div>
+          <div id="assetsGrid" class="assets-grid"></div>
+        </div>
+
+        <!-- 分镜列表 -->
+        <div class="sub-section">
+          <div class="sub-header">
+            <h3>分镜首帧 / 尾帧 / 动态提示词</h3>
+            <span id="shotStats" class="muted-text">0 个镜头</span>
+          </div>
+          <div id="shotsList" class="shots-list">
+            <div class="empty-state">拆解后的分镜卡片将显示在这里</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 3: 生成分镜视频 -->
+      <section class="panel" id="step3Panel">
+        <div class="panel-header">
+          <div class="step-title">
+            <span class="step-num">3</span>
+            <div>
+              <h2>生成分镜视频</h2>
+              <p class="hint">静态首帧在本机按所选时长生成，可在画面顶部添加文案。填写动态提示词后，将使用豆包生成该分镜。</p>
+            </div>
+          </div>
+          <div class="header-tools">
+            <select id="activeDoubaoAccountSelect" class="select-sm" title="当前使用的豆包账号"></select>
+            <button id="openDoubaoAccountsBtn" type="button" class="btn btn-secondary btn-sm">👥 账号池 / 扫码切号</button>
+            <button id="batchDoubaoVideoBtn" class="btn btn-primary btn-sm">批量生成分镜视频</button>
+          </div>
+        </div>
+
+        <!-- 全局默认豆包参数（可一键同步到全部分镜） -->
+        <div class="doubao-config-card">
+          <div class="sub-header" style="margin-bottom:10px">
+            <h4>豆包全局默认参数</h4>
+            <div class="header-tools">
+              <button id="syncDurationsFromTableBtn" type="button" class="btn btn-secondary btn-xs" title="从第 1 步分镜总览表重新读取每个镜头的时长">⏱ 从分镜总览表同步时长</button>
+              <button id="applyDoubaoDefaultsBtn" type="button" class="btn btn-ghost btn-xs" title="将默认模型、比例与分辨率批量应用到全部分镜（不覆盖各分镜独立时长）">⬇ 批量同步模型/比例到全部分镜</button>
+            </div>
+          </div>
+          <div class="doubao-config-row">
+            <div class="doubao-block">
+              <label class="doubao-label">默认比例</label>
+              <div id="doubaoRatioGroup" class="ratio-grid">
+                <button type="button" class="ratio-btn" data-ratio="auto">自动</button>
+                <button type="button" class="ratio-btn" data-ratio="3:4">3:4</button>
+                <button type="button" class="ratio-btn" data-ratio="4:3">4:3</button>
+                <button type="button" class="ratio-btn active" data-ratio="9:16">9:16</button>
+                <button type="button" class="ratio-btn" data-ratio="16:9">16:9</button>
+                <button type="button" class="ratio-btn" data-ratio="1:1">1:1</button>
+                <button type="button" class="ratio-btn" data-ratio="21:9">21:9</button>
+              </div>
+            </div>
+
+            <div class="doubao-block">
+              <div class="label-row">
+                <label class="doubao-label" for="doubaoDurationRange">默认时长</label>
+                <span id="doubaoDurationValue" class="duration-badge">6s</span>
+              </div>
+              <input id="doubaoDurationRange" type="range" min="4" max="15" step="1" value="6" class="duration-slider" />
+              <div class="slider-scale"><span>4s</span><span>15s</span></div>
+            </div>
+
+            <div class="doubao-block">
+              <div class="two-col">
+                <div class="field-group">
+                  <label class="doubao-label" for="doubaoModelSelect">默认模型</label>
+                  <select id="doubaoModelSelect" class="control-h">
+                    <option value="Seedance 2.0 Mini">Seedance 2.0 Mini</option>
+                    <option value="Seedance 2.0">Seedance 2.0</option>
+                    <option value="Seedance 2.0 Fast">Seedance 2.0 Fast</option>
+                    <option value="Seedance 2.5">Seedance 2.5</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label class="doubao-label" for="doubaoResolutionSelect">默认分辨率</label>
+                  <select id="doubaoResolutionSelect" class="control-h">
+                    <option value="auto">模型默认（不传）</option>
+                    <option value="480p">480p（快速省量）</option>
+                    <option value="720p">720p（标准）</option>
+                    <option value="1080p">1080p（高清）</option>
+                  </select>
+                </div>
+              </div>
+              <div id="doubaoModelResHint" class="muted-text" style="margin-top:4px">Mini / Fast 由模型自动决定分辨率，不传分辨率参数；2.0 标准版与 2.5 可选 480p / 720p / 1080p</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 各分镜独立视频生成列表 -->
+        <div class="sub-section" style="margin-top:0">
+          <div class="sub-header">
+            <h3>分镜视频生成队列（支持单分镜独立调参与提交）</h3>
+            <span id="videoQueueStats" class="muted-text">0 个分镜</span>
+          </div>
+          <div id="doubaoAlertBanner" class="doubao-alert-banner hidden">
+            <div id="doubaoAlertText" class="doubao-alert-text"></div>
+            <div class="header-tools">
+              <button id="doubaoAlertSwitchBtn" type="button" class="btn btn-secondary btn-xs">🔄 立即扫码切号</button>
+              <button id="doubaoAlertDismissBtn" type="button" class="btn btn-ghost btn-xs">关闭</button>
+            </div>
+          </div>
+          <div id="step3ShotsList" class="step3-shots-list">
+            <div class="empty-state">拆解分镜并生成首帧后，可在此为每个分镜单独设置比例/时长/模型与视频提示词</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 4: 免费 Edge TTS 统一配音与拼接最终 MP4 -->
+      <section class="panel" id="step4Panel">
+        <div class="panel-header">
+          <div class="step-title">
+            <span class="step-num">4</span>
+            <div>
+              <h2>免费 Edge TTS 统一配音与拼接最终 MP4</h2>
+              <p class="hint">先用微软免费 Edge TTS 生成全程音色一致的口播配音与字幕，再与所有分镜视频 / 首帧拼接压制为最终 MP4</p>
+            </div>
+          </div>
+          <div class="header-tools">
+            <select id="renderTransitionSelect" class="select-sm" title="各分镜之间的转场效果">
+              <option value="fade:0.5" selected>✨ 柔和叠化 (0.5s)</option>
+              <option value="fade:0.8">✨ 缓慢叠化 (0.8s)</option>
+              <option value="fadeblack:0.6">🌫 柔暗淡入淡出 (0.6s)</option>
+              <option value="dissolve:0.5">🎞 细腻溶解 (0.5s)</option>
+              <option value="smoothleft:0.5">➡️ 柔和左滑 (0.5s)</option>
+              <option value="none:0">✂️ 无转场（硬切）</option>
+            </select>
+            <button id="renderVideoBtn" class="btn btn-accent">🎬 拼接最终 MP4（自动沿用分镜分辨率）</button>
+          </div>
+        </div>
+
+        <!-- 免费 Edge TTS 统一配音卡片 -->
+        <div class="tts-card">
+          <div class="step3-card-head">
+            <div class="step3-shot-heading">
+              <span class="shot-index-pill">TTS</span>
+              <strong class="step3-shot-title">免费 Edge TTS 统一配音（免 API Key · 自动出 MP3 + SRT）</strong>
+            </div>
+            <div class="header-tools">
+              <span id="edgeTtsStatusPill" class="submit-mode-pill t2v">检测 edge-tts 中…</span>
+              <button id="extractNarrationBtn" type="button" class="btn btn-ghost btn-xs">✨ 自动提取分镜口播</button>
+            </div>
+          </div>
+
+          <div class="tts-controls-row">
+            <div class="field-group">
+              <label for="ttsVoiceSelect">中文神经网络音色</label>
+              <select id="ttsVoiceSelect" class="control-h">
+                <option value="zh-CN-XiaoxiaoNeural">晓晓 · 温暖自然女声（推荐）</option>
+                <option value="zh-CN-XiaoyiNeural">晓伊 · 柔和亲切女声</option>
+                <option value="zh-CN-YunxiNeural">云希 · 阳光自然男声</option>
+                <option value="zh-CN-YunjianNeural">云健 · 沉稳磁性男声</option>
+                <option value="zh-CN-YunyangNeural">云扬 · 专业解说男声</option>
+                <option value="zh-CN-liaoning-XiaobeiNeural">晓北 · 亲和东北女声</option>
+                <option value="zh-CN-shaanxi-XiaoniNeural">晓妮 · 特色陕西女声</option>
+                <option value="zh-TW-HsiaoChenNeural">曉臻 · 温柔台湾女声</option>
+                <option value="zh-HK-HiuGaaiNeural">曉佳 · 自然粤语女声</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <div class="label-row">
+                <label for="ttsRateRange">语速</label>
+                <span id="ttsRateVal" class="duration-badge">+0%</span>
+              </div>
+              <div class="slider-control-shell control-h">
+                <span class="slider-edge">-30%</span>
+                <input id="ttsRateRange" type="range" class="duration-slider" min="-30" max="30" step="5" value="0" />
+                <span class="slider-edge">+30%</span>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <div class="label-row">
+                <label for="ttsPitchRange">音调</label>
+                <span id="ttsPitchVal" class="duration-badge">+0Hz</span>
+              </div>
+              <div class="slider-control-shell control-h">
+                <span class="slider-edge">-15Hz</span>
+                <input id="ttsPitchRange" type="range" class="duration-slider" min="-15" max="15" step="1" value="0" />
+                <span class="slider-edge">+15Hz</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <div class="label-row">
+              <label for="ttsTextInput">整片统一口播文案（可直接粘贴或点右上角「自动提取分镜口播」）</label>
+              <span id="ttsCharCount" class="char-counter">0 字</span>
+            </div>
+            <textarea
+              id="ttsTextInput"
+              rows="4"
+              class="tts-textarea"
+              placeholder="输入整条短视频的完整口播文案，一次性用同一音色合成，避免多镜头音色割裂…"
+            ></textarea>
+          </div>
+
+          <div class="tts-action-bar">
+            <label class="checkbox-inline" for="useTtsInRenderCheckbox">
+              <input type="checkbox" id="useTtsInRenderCheckbox" />
+              拼接最终 MP4 时使用 Edge TTS 统一配音（不勾选则保留各分镜视频原声）
+            </label>
+            <button id="generateEdgeTtsBtn" type="button" class="btn btn-primary btn-sm">🎙 生成免费统一配音 MP3</button>
+          </div>
+
+          <div id="ttsResultRow" class="tts-result-row hidden">
+            <audio id="ttsAudioPlayer" controls></audio>
+            <div class="header-tools">
+              <span id="ttsDurationMeta" class="muted-text"></span>
+              <a id="downloadTtsMp3" class="btn btn-secondary btn-xs" download>⬇ 下载 MP3</a>
+              <a id="downloadTtsSrt" class="btn btn-ghost btn-xs hidden" download>⬇ 下载 SRT 字幕</a>
+              <button id="clearTtsBtn" type="button" class="btn btn-danger-ghost btn-xs">🗑 移除配音</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="videoResultBox" class="video-result hidden">
+          <video id="outputVideo" controls playsinline></video>
+          <div class="video-actions">
+            <span id="videoMetaText" class="muted-text"></span>
+            <div class="header-tools">
+              <a id="downloadVideoLink" class="btn btn-secondary btn-sm" download>⬇ 下载 MP4 视频</a>
+              <button id="clearFinalVideoBtn" type="button" class="btn btn-danger-ghost btn-sm">🗑 清除成片</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 新建 / 编辑文件夹弹窗 -->
+  <div id="folderModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="closeFolderBackdrop"></div>
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h3 id="folderModalTitle">新建文件夹</h3>
+        <button id="closeFolderBtn" class="icon-btn" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="folderNameInput">文件夹名称（例如：视频号 1、视频号 2）</label>
+          <input id="folderNameInput" type="text" placeholder="例如：视频号 2" />
+        </div>
+        <div class="field-group">
+          <label for="folderStyleInput">默认统一风格（该文件夹下新建项目自动继承）</label>
+          <textarea
+            id="folderStyleInput"
+            rows="3"
+            placeholder="例如：国风水墨淡彩，留白意境，柔和自然光，4K 电影质感"
+          ></textarea>
+        </div>
+        <div class="field-group">
+          <label for="folderOutputDirInput">专属保存路径（可选，优先于全局路径）</label>
+          <div class="path-input-row">
+            <input id="folderOutputDirInput" type="text" placeholder="留空则使用全局保存路径（如 ~/Desktop/视频号1）" />
+            <button id="pickFolderOutputDirBtn" type="button" class="btn btn-secondary btn-sm">📂 选择目录</button>
+          </div>
+          <p class="hint">生成时会自动按 <code>assets/</code>（资产图）、<code>frames/</code>（分镜图）、<code>videos/</code>（视频）分类保存。</p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="cancelFolderBtn" class="btn btn-ghost">取消</button>
+        <button id="saveFolderBtn" class="btn btn-primary">保存文件夹</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 模型配置弹窗 -->
+  <div id="configModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="closeConfigBackdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>模型与 API 配置</h3>
+        <button id="closeConfigBtn" class="icon-btn" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="config-section">
+          <h4>🖼 图像生成模型（OpenAI 兼容接口）</h4>
+          <p class="hint">配置保存在浏览器本地（localStorage），仅在请求生图时发送给本地 Node 服务转发。</p>
+          <div class="field-group">
+            <label for="imgBaseUrl">API Base URL</label>
+            <input id="imgBaseUrl" type="url" placeholder="https://api.kunrouai.com/v1" />
+          </div>
+          <div class="two-col">
+            <div class="field-group">
+              <label for="imgModel">模型名称</label>
+              <input id="imgModel" type="text" placeholder="gpt-image-2" />
+            </div>
+            <div class="field-group">
+              <label for="imgQuality">图片质量</label>
+              <select id="imgQuality">
+                <option value="auto">auto</option>
+                <option value="high">high</option>
+                <option value="medium">medium</option>
+                <option value="low">low</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-group">
+            <label for="imgApiKey">API Key</label>
+            <input id="imgApiKey" type="password" placeholder="sk-..." autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="config-section">
+          <h4>📁 默认保存路径（全局）</h4>
+          <p class="hint">指定资产图片（<code>assets/</code>）、分镜首帧图（<code>frames/</code>）和合成视频（<code>videos/</code>）的本地保存根目录；留空则保存在项目内 <code>outputs/</code>。</p>
+          <div class="field-group">
+            <label for="defaultSaveDirInput">全局默认保存目录</label>
+            <div class="path-input-row">
+              <input id="defaultSaveDirInput" type="text" placeholder="例如：/Users/你的用户名/Desktop/ShotVideoOutputs" />
+              <button id="pickDefaultSaveDirBtn" type="button" class="btn btn-secondary btn-sm">📂 选择目录</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="config-section">
+          <div class="sub-header">
+            <h4>🎬 豆包 CLI 视频生成配置</h4>
+            <button id="inspectDoubaoHelpBtn" type="button" class="btn btn-ghost btn-xs">🔍 检测 doubao --help</button>
+          </div>
+          <p class="hint">支持占位符：<code>{model}</code>、<code>{ratio}</code>、<code>{resolution}</code>、<code>{duration}</code>、<code>{duration_s}</code>、<code>{image}</code>、<code>{output}</code>、<code>{output_dir}</code>、<code>{prompt}</code>。</p>
+          <div class="two-col">
+            <div class="field-group">
+              <label for="doubaoCommandPath">豆包 CLI 路径</label>
+              <input id="doubaoCommandPath" type="text" placeholder="doubao 或 /opt/homebrew/bin/doubao" />
+            </div>
+            <div class="field-group">
+              <label for="doubaoTimeoutSec">超时时间（秒）</label>
+              <input id="doubaoTimeoutSec" type="number" min="30" max="1800" value="600" />
+            </div>
+          </div>
+          <div class="field-group">
+            <label for="doubaoArgsTemplate">CLI 参数模板（留空默认使用官方语法：-C {output_dir} --permission-mode always_allow -p -）</label>
+            <input
+              id="doubaoArgsTemplate"
+              type="text"
+              placeholder="留空即可，默认通过 stdin (-p -) 传入完整视频生成指令"
+            />
+          </div>
+          <pre id="doubaoHelpOutput" class="cli-help-box hidden"></pre>
+        </div>
+
+        <div class="config-section">
+          <h4>⚡ Codex CLI 配置（本机分镜拆解）</h4>
+          <p class="hint">调用本机 <code>codex exec</code> 在隔离空目录非交互拆解分镜，默认启用 <code>model_reasoning_effort="low"</code> 加速响应。留空模型则沿用 <code>~/.codex/config.toml</code> 默认配置。</p>
+          <div class="two-col">
+            <div class="field-group">
+              <label for="codexCommandPath">Codex 命令路径</label>
+              <input id="codexCommandPath" type="text" placeholder="codex 或 /opt/homebrew/bin/codex" />
+            </div>
+            <div class="field-group">
+              <label for="codexModel">指定模型（可选，-m）</label>
+              <input id="codexModel" type="text" placeholder="留空使用 Codex 默认模型" />
+            </div>
+          </div>
+          <div class="two-col">
+            <div class="field-group">
+              <label for="codexProfile">Profile（可选，-p）</label>
+              <input id="codexProfile" type="text" placeholder="留空不指定" />
+            </div>
+            <div class="field-group">
+              <label for="codexTimeoutSec">超时时间（秒）</label>
+              <input id="codexTimeoutSec" type="number" min="15" max="600" value="180" />
+            </div>
+          </div>
+          <div class="field-group">
+            <label for="codexExtraArgs">附加参数（可选）</label>
+            <input id="codexExtraArgs" type="text" placeholder='如：-c model_reasoning_effort="medium"' />
+          </div>
+        </div>
+
+        <div class="config-section">
+          <div class="sub-header">
+            <h4>🧠 分镜拆解 API（仅在选用 OpenAI 兼容 API 拆解时需要）</h4>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="reuseImgCreds" checked />
+              复用生图 URL 与 Key
+            </label>
+          </div>
+          <div class="field-group">
+            <label for="llmBaseUrl">LLM Base URL</label>
+            <input id="llmBaseUrl" type="url" placeholder="https://api.kunrouai.com/v1" />
+          </div>
+          <div class="two-col">
+            <div class="field-group">
+              <label for="llmModel">LLM 模型名称</label>
+              <input id="llmModel" type="text" placeholder="gpt-4o-mini" />
+            </div>
+            <div class="field-group">
+              <label for="llmApiKey">LLM API Key</label>
+              <input id="llmApiKey" type="password" placeholder="sk-..." autocomplete="off" />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="saveConfigBtn" class="btn btn-primary">保存配置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 大图预览 + 分镜提示词弹窗 Lightbox -->
+  <div id="lightbox" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="closeLightbox"></div>
+    <div class="lightbox-card">
+      <div class="lightbox-media">
+        <img id="lightboxImg" src="" alt="预览图" />
+      </div>
+      <div id="lightboxPromptPanel" class="lightbox-prompt-panel hidden">
+        <div class="lightbox-panel-head">
+          <h3 id="lightboxTitle">分镜提示词</h3>
+          <div class="header-tools">
+            <a id="downloadCaptionFrame" class="btn btn-secondary btn-xs hidden" download>保存首帧 PNG</a>
+            <button id="copyLightboxPromptBtn" type="button" class="btn btn-ghost btn-xs">📋 复制提示词</button>
+            <button id="closeLightboxBtn" type="button" class="icon-btn" aria-label="关闭">✕</button>
+          </div>
+        </div>
+        <div id="lightboxPromptBody" class="lightbox-prompt-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 豆包 CLI 账号状态 & 一键扫码切号弹窗 -->
+  <div id="doubaoAccountsModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="closeDoubaoAccountsBackdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>👥 豆包 CLI 扫码切号</h3>
+        <button id="closeDoubaoAccountsBtn" class="icon-btn" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="config-section">
+          <div class="path-input-row">
+            <input id="newDoubaoAccountName" type="text" placeholder="给当前登录账号改个备注名（如：沐沐0627、bin）" />
+            <button id="addDoubaoAccountBtn" type="button" class="btn btn-secondary btn-sm">保存备注</button>
+          </div>
+          <div class="tts-action-bar" style="margin-top:4px">
+            <span class="hint" style="margin:0">豆包 CLI 绑定 macOS 系统钥匙串，单机同一时刻保持 1 个登录态；额度用完时点下方「🔄 换号重登」即可 5 秒扫码切换新号。</span>
+            <button id="resetDoubaoQuotaBtn" type="button" class="btn btn-ghost btn-xs">重置额度状态</button>
+          </div>
+          <input type="checkbox" id="doubaoAutoSwitchCheckbox" class="hidden" />
+        </div>
+
+        <div id="doubaoAccountsList" class="account-list"></div>
+
+        <div id="doubaoQrBox" class="qr-login-box hidden">
+          <div class="sub-header" style="width:100%">
+            <h4 id="doubaoQrTitle">📱 豆包 App 扫码登录</h4>
+            <button id="closeDoubaoQrBtn" type="button" class="btn btn-ghost btn-xs">收起二维码</button>
+          </div>
+          <img id="doubaoQrImg" src="" alt="豆包登录二维码" />
+          <p id="doubaoQrHint" class="hint" style="text-align:center">请打开手机豆包 App（切到新账号）扫描上方二维码确认登录，扫码完成后点击「检测状态」</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="shotImageUploadInput" class="hidden" accept="image/png,image/jpeg,image/webp,image/gif" />
+  <input type="file" id="shotVideoUploadInput" class="hidden" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" />
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
